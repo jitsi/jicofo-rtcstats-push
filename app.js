@@ -50,10 +50,16 @@ class App {
       console.log(`Reading Jicofo logs from ${this.jicofoLogFile}.`)
       this.tail = new JicofoLogTail(this.jicofoLogFile)
     }
-    this.fetchTask = setInterval(async () => {
-      const json = await fetchJson(this.jicofoUrl)
-      this.processJicofoJson(json)
-    }, this.interval)
+    this.fetchTask = setInterval(() => this.pollJicofo(), this.interval)
+  }
+
+  async pollJicofo () {
+    const json = await fetchJson(this.jicofoUrl)
+    // A failed poll tells us nothing about which conferences have ended.
+    if (json === null) {
+      return
+    }
+    this.processJicofoJson(json)
   }
 
   stop () {
@@ -175,38 +181,42 @@ class App {
   }
 }
 
-const params = yargs(hideBin(process.argv))
-  .env()
-  .options({
-    'jicofo-address': {
-      alias: 'j',
-      describe: 'The address of the Jicofo whose REST API will be queried (http://127.0.0.1:8888)',
-      demandOption: true
-    },
-    'rtcstats-server': {
-      alias: 'r',
-      describe: 'The address of the RTC stats server websocket (ws://127.0.0.1:3000)',
-      demandOption: true
-    },
-    interval: {
-      alias: 'i',
-      describe: 'The interval in milliseconds at which starts will be pulled and pushed.',
-      default: 10000
-    },
-    'jicofo-log-file': {
-      alias: 'l',
-      describe: 'The path to the Jicofo log file to tail.',
-      demandOption: false
-    }
-  })
-  .help()
-  .argv
+module.exports = App
 
-console.log(`Got jicofo address ${safeUrl(params.jicofoAddress)} and rtcstats server ${safeUrl(params.rtcstatsServer)} and interval ${params.interval}`)
+if (require.main === module) {
+  const params = yargs(hideBin(process.argv))
+    .env()
+    .options({
+      'jicofo-address': {
+        alias: 'j',
+        describe: 'The address of the Jicofo whose REST API will be queried (http://127.0.0.1:8888)',
+        demandOption: true
+      },
+      'rtcstats-server': {
+        alias: 'r',
+        describe: 'The address of the RTC stats server websocket (ws://127.0.0.1:3000)',
+        demandOption: true
+      },
+      interval: {
+        alias: 'i',
+        describe: 'The interval in milliseconds at which starts will be pulled and pushed.',
+        default: 10000
+      },
+      'jicofo-log-file': {
+        alias: 'l',
+        describe: 'The path to the Jicofo log file to tail.',
+        demandOption: false
+      }
+    })
+    .help()
+    .argv
 
-const app = new App(params.jicofoAddress, params.rtcstatsServer, params.interval, params.jicofoLogFile)
+  console.log(`Got jicofo address ${safeUrl(params.jicofoAddress)} and rtcstats server ${safeUrl(params.rtcstatsServer)} and interval ${params.interval}`)
 
-app.start()
+  const app = new App(params.jicofoAddress, params.rtcstatsServer, params.interval, params.jicofoLogFile)
+
+  app.start()
+}
 
 async function fetchJson (url) {
   try {
